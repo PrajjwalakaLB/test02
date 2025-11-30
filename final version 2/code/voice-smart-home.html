@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Voice Smart Home</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="top-title">Voice Smart Home</div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h1>Voice Smart Home</h1>
+      <div class="subtitle">
+        Control lights, fan and TV with your voice – ESP32 smart switch
+      </div>
+
+      <div class="ip-config">
+        <label for="esp32Ip">ESP32 IP Address:</label>
+        <input type="text" id="esp32Ip" placeholder="e.g., 192.168.1.100" value="">
+        <button id="updateIpBtn">Update IP</button>
+      </div>
+
+      <div class="mic-wrapper">
+        <button id="micButton" class="mic-button" title="Click to speak">🎤</button>
+        <button id="trainButton" class="train-button" title="Train your voice">🎙️ Train Voice</button>
+      </div>
+      <div id="micLabel" class="mic-label">
+        Ready – click the microphone to give a voice command
+      </div>
+      <div id="trainLabel" class="train-label" style="display:none;">
+        Training mode: Say "hello" to train your voice
+      </div>
+
+      <div class="info-row">
+        <div class="info-item"><div class="dot"></div>Voice Recognition Ready</div>
+        <div class="info-item">🔌 ESP32 on Wi-Fi</div>
+      </div>
+
+      <!-- Command status -->
+      <div class="status-box">
+        <div class="status-title">Command Status</div>
+        <div class="status-line">
+          <span class="label">Last heard:</span> <span id="lastHeard">—</span>
+        </div>
+        <div class="status-line">
+          <span class="label">Action:</span> <span id="lastAction">—</span>
+        </div>
+        <div class="status-line">
+          <span class="label">ESP32 response:</span> <span id="lastResult">—</span>
+        </div>
+        <div class="hint">
+          Tip: try “turn on light”, “turn off fan”, “turn on TV”, “all off”, etc.
+        </div>
+      </div>
+
+      <!-- Devices -->
+      <div class="devices-section">
+        <div class="status-title">Devices</div>
+        <div class="devices-grid">
+          <div class="device-card">
+            <div class="device-title">Light</div>
+            <div class="device-status">Status: <span id="lightStatus" class="badge-off">OFF</span></div>
+            <div class="dev-buttons">
+              <button class="btn-on"  onclick="manualCommand('/light/on','Light ON','light')">OFF</button>
+              <button class="btn-off" onclick="manualCommand('/light/off','Light OFF','light')">ON</button>
+            </div>
+          </div>
+
+          <div class="device-card">
+            <div class="device-title">Fan</div>
+            <div class="device-status">Status: <span id="fanStatus" class="badge-off">OFF</span></div>
+            <div class="dev-buttons">
+              <button class="btn-on"  onclick="manualCommand('/fan/on','Fan ON','fan')">OFF</button>
+              <button class="btn-off" onclick="manualCommand('/fan/off','Fan OFF','fan')">ON</button>
+            </div>
+          </div>
+
+          <div class="device-card">
+            <div class="device-title">TV</div>
+            <div class="device-status">Status: <span id="tvStatus" class="badge-off">OFF</span></div>
+            <div class="dev-buttons">
+              <button class="btn-on"  onclick="manualCommand('/tv/on','TV ON','tv')">OFF</button>
+              <button class="btn-off" onclick="manualCommand('/tv/off','TV OFF','tv')">ON</button>
+            </div>
+          </div>
+
+          <div class="device-card">
+            <div class="device-title">Device 4</div>
+            <div class="device-status">Status: <span id="dev4Status" class="badge-off">OFF</span></div>
+            <div class="dev-buttons">
+              <button class="btn-on"  onclick="manualCommand('/device4/on','Device 4 ON','dev4')">OFF</button>
+              <button class="btn-off" onclick="manualCommand('/device4/off','Device 4 OFF','dev4')">ON</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help -->
+      <div class="commands-section">
+        <div>Voice examples:</div>
+        <ul class="commands-list">
+          <li>• “Turn on light / Turn off light”</li>
+          <li>• “Turn on fan / Turn off fan”</li>
+          <li>• “Turn on TV / Turn off TV”</li>
+          <li>• “Turn on device four / Turn off device four”</li>
+          <li>• “All on” or “All off”</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ======== ESP32 IP Configuration ========
+    let ESP32_IP = localStorage.getItem('esp32_ip') || "172.19.174.45";
+    let ESP32_BASE = `http://${ESP32_IP}`;
+
+    const esp32IpInput = document.getElementById("esp32Ip");
+    const updateIpBtn = document.getElementById("updateIpBtn");
+
+    // Set initial input value
+    esp32IpInput.value = ESP32_IP;
+
+    // Update IP function
+    function updateEsp32Ip() {
+      const newIp = esp32IpInput.value.trim();
+      if (newIp) {
+        ESP32_IP = newIp;
+        ESP32_BASE = `http://${ESP32_IP}`;
+        localStorage.setItem('esp32_ip', ESP32_IP);
+        alert("ESP32 IP updated to: " + ESP32_IP);
+      } else {
+        alert("Please enter a valid IP address.");
+      }
+    }
+
+    updateIpBtn.addEventListener("click", updateEsp32Ip);
+
+    const micButton    = document.getElementById("micButton");
+    const micLabel     = document.getElementById("micLabel");
+    const trainButton  = document.getElementById("trainButton");
+    const trainLabel   = document.getElementById("trainLabel");
+    const espStatus    = document.getElementById("espStatus");
+    const lastHeardEl  = document.getElementById("lastHeard");
+    const lastActionEl = document.getElementById("lastAction");
+    const lastResultEl = document.getElementById("lastResult");
+
+    const lightStatusEl = document.getElementById("lightStatus");
+    const fanStatusEl   = document.getElementById("fanStatus");
+    const tvStatusEl    = document.getElementById("tvStatus");
+    const dev4StatusEl  = document.getElementById("dev4Status");
+
+    let deviceStates = { light:false, fan:false, tv:false, dev4:false };
+    let trainedPhrase = null;
+    let isTraining = false;
+
+    function renderDeviceStates() {
+      const update = (state, el) => {
+        if (state) {
+          el.textContent = "ON";
+          el.classList.remove("badge-off");
+          el.classList.add("badge-on");
+        } else {
+          el.textContent = "OFF";
+          el.classList.remove("badge-on");
+          el.classList.add("badge-off");
+        }
+      };
+      update(deviceStates.light, lightStatusEl);
+      update(deviceStates.fan,   fanStatusEl);
+      update(deviceStates.tv,    tvStatusEl);
+      update(deviceStates.dev4,  dev4StatusEl);
+    }
+    renderDeviceStates();
+
+    // ======== Speech Recognition ========
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let listening = false;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = "en-IN";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+    } else {
+      micLabel.textContent = "Speech recognition not supported in this browser.";
+      micButton.disabled = true;
+    }
+
+    function setListening(on) {
+      listening = on;
+      if (on) {
+        micButton.classList.add("listening");
+        micLabel.textContent = "Listening… speak your command";
+      } else {
+        micButton.classList.remove("listening");
+        micLabel.textContent = "Ready – click the microphone to give a voice command";
+      }
+    }
+
+    if (recognition) {
+      recognition.onstart = () => setListening(true);
+      recognition.onend   = () => setListening(false);
+      recognition.onerror = (e) => {
+        setListening(false);
+        lastResultEl.textContent = "Speech error: " + e.error;
+      };
+      recognition.onresult = (event) => {
+        const text = event.results[0][0].transcript.trim();
+        lastHeardEl.textContent = '"' + text + '"';
+        if (isTraining) {
+          if (text.toLowerCase().includes("hello")) {
+            trainedPhrase = "hello";
+            lastActionEl.textContent = "Voice trained successfully!";
+            lastResultEl.textContent = "Trained phrase: " + trainedPhrase;
+            isTraining = false;
+            trainLabel.style.display = "none";
+            micLabel.style.display = "block";
+          } else {
+            lastActionEl.textContent = "Training failed";
+            lastResultEl.textContent = "Please say 'hello' to train";
+            isTraining = false;
+            trainLabel.style.display = "none";
+            micLabel.style.display = "block";
+          }
+        } else {
+          if (trainedPhrase && !text.toLowerCase().includes(trainedPhrase)) {
+            lastActionEl.textContent = "Voice not recognized";
+            lastResultEl.textContent = "Please use your trained voice";
+            return;
+          }
+          handleVoiceCommand(text.toLowerCase());
+        }
+      };
+    }
+
+    micButton.addEventListener("click", () => {
+      if (!recognition) return;
+      if (!listening) recognition.start();
+      else recognition.stop();
+    });
+
+    trainButton.addEventListener("click", () => {
+      if (!recognition) return;
+      isTraining = true;
+      trainLabel.style.display = "block";
+      micLabel.style.display = "none";
+      recognition.start();
+    });
+
+    // ======== Voice command mapping ========
+    function handleVoiceCommand(text) {
+      let path = null;
+      let action = "";
+      let deviceKey = null;
+
+      const hasOn  = text.includes("on");
+      const hasOff = text.includes("off");
+
+      if (text.includes("light")) {
+        deviceKey = "light";
+        if (hasOn)  { path = "/light/off";  action = "Turning ON light"; }
+        if (hasOff) { path = "/light/on"; action = "Turning OFF light"; }
+      } else if (text.includes("fan")) {
+        deviceKey = "fan";
+        if (hasOn)  { path = "/fan/on";  action = "Turning ON fan"; }
+        if (hasOff) { path = "/fan/off"; action = "Turning OFF fan"; }
+      } else if (text.includes("tv")) {
+        deviceKey = "tv";
+        if (hasOn)  { path = "/tv/on";  action = "Turning ON TV"; }
+        if (hasOff) { path = "/tv/off"; action = "Turning OFF TV"; }
+      } else if (text.includes("device four") || text.includes("device 4")) {
+        deviceKey = "dev4";
+        if (hasOn)  { path = "/device4/on";  action = "Turning ON device 4"; }
+        if (hasOff) { path = "/device4/off"; action = "Turning OFF device 4"; }
+      } else if (text.includes("all on")) {
+        path = "/all/on";
+        action = "Turning ALL devices ON";
+        deviceKey = "allOn";
+      } else if (text.includes("all off")) {
+        path = "/all/off";
+        action = "Turning ALL devices OFF";
+        deviceKey = "allOff";
+      }
+
+      if (!path) {
+        lastActionEl.textContent = "No matching command";
+        lastResultEl.textContent = "Try: turn on light / turn off fan / all off";
+        return;
+      }
+
+      lastActionEl.textContent = action + " …";
+      sendCommandToEsp(path, deviceKey);
+    }
+
+    // Used by buttons
+    function manualCommand(path, label, deviceKey) {
+      lastHeardEl.textContent  = "(button)";
+      lastActionEl.textContent = label + " …";
+      sendCommandToEsp(path, deviceKey);
+    }
+    window.manualCommand = manualCommand; // make global
+
+    // ======== Send command to ESP ========
+    function sendCommandToEsp(path, deviceKey) {
+      const url = ESP32_BASE + path;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+      fetch(url, { method:"GET", signal:controller.signal })
+        .then(resp => {
+          clearTimeout(timeoutId);
+          if (resp.ok) {
+            lastResultEl.textContent = "Success (" + resp.status + ")";
+            // update local device state
+            if (deviceKey === "light") deviceStates.light = path.endsWith("/on");
+            else if (deviceKey === "fan") deviceStates.fan = path.endsWith("/on");
+            else if (deviceKey === "tv") deviceStates.tv = path.endsWith("/on");
+            else if (deviceKey === "dev4") deviceStates.dev4 = path.endsWith("/on");
+            else if (deviceKey === "allOn") {
+              deviceStates.light = deviceStates.fan = deviceStates.tv = deviceStates.dev4 = true;
+            } else if (deviceKey === "allOff") {
+              deviceStates.light = deviceStates.fan = deviceStates.tv = deviceStates.dev4 = false;
+            }
+            renderDeviceStates();
+          } else {
+            lastResultEl.textContent = "ESP32 error: HTTP " + resp.status;
+          }
+        })
+        .catch(err => {
+          clearTimeout(timeoutId);
+          lastResultEl.textContent = "Failed to reach ESP32: " + err.message;
+        });
+    }
+
+    // ======== ESP32 connection status ========
+    function updateEspStatus(connected) {
+      if (!espStatus) return; // Element removed — no-op when absent
+      espStatus.classList.remove("connected","disconnected");
+      if (connected) {
+        espStatus.classList.add("connected");
+        espStatus.textContent = "● Connected";
+      } else {
+        espStatus.classList.add("disconnected");
+        espStatus.textContent = "● Disconnected";
+      }
+    }
+
+    function pingEsp32() {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 1500);
+
+      fetch(ESP32_BASE + "/status", { method:"GET", signal:controller.signal })
+        .then(resp => {
+          clearTimeout(timeoutId);
+          updateEspStatus(resp.ok);
+        })
+        .catch(() => {
+          clearTimeout(timeoutId);
+          updateEspStatus(false);
+        });
+    }
+
+    pingEsp32();
+    setInterval(pingEsp32, 5000);
+  </script>
+</body>
+</html>
